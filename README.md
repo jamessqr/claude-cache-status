@@ -85,7 +85,7 @@ tier it wrote to. See [How it works](#how-it-works).
 Requires `jq` 1.5 or newer (`brew install jq` / `apt install jq`).
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jamessqr/claude-cache-status/v1.4.0/claude-cache-status.sh \
+curl -fsSL https://raw.githubusercontent.com/jamessqr/claude-cache-status/v1.5.0/claude-cache-status.sh \
   -o ~/.claude/claude-cache-status.sh
 chmod +x ~/.claude/claude-cache-status.sh
 ```
@@ -319,14 +319,16 @@ riding on it. The multiplier depends on the tier, which is why a tool that
 hardcodes one cannot get this right — hardcoding 1.25x understates a 1-hour
 session by 65%.
 
-Three models break the pattern with cheaper reads — and because the loss is
+Several models break the pattern with cheaper reads — and because the loss is
 the gap between the write and the read you would have made, a cheaper read
 makes expiry slightly *more* expensive, not less:
 
 | Model | Read rate | Loss, 1-hour | Loss, 5-minute |
 |---|---|---|---|
+| Fable 5.2, Mythos 5.2 ($8) | 0.025x | 1.975x = $15.80/M | 1.225x = $9.80/M |
 | Fable 5.1, Mythos 5.1 ($10) | 0.025x | 1.975x = $19.75/M | 1.225x = $12.25/M |
 | Opus 5.5 ($4) | 0.05x | 1.95x = $7.80/M | 1.20x = $4.80/M |
+| Sonnet 5.5 ($2) | 0.05x | 1.95x = $3.90/M | 1.20x = $2.40/M |
 
 Fable 5 and Mythos 5 keep the standard read rate. The read rate is keyed on the
 model id, so it follows a hand-supplied base price too.
@@ -345,11 +347,13 @@ is what your next message costs extra.
 dollar figure would imply a cost you will never see. Nothing in the status line
 input reveals which billing you are on, so the opt-in is the signal.
 
-The price table covers Fable 5.1 / 5, Mythos 5.1 / 5, Opus 5.5 / 5 / 4.8 /
-4.7 / 4.6 / 4.5, Sonnet 5.5 / 5 / 4.6 / 4.5 and Haiku 4.5 at list input rates.
-(Sonnet 5's $2 rate was announced as introductory; Anthropic made it the
-standard price in August 2026 and cancelled the September rise to $3. Sonnet
-5.5 launched at the same $2.) An unrecognised model
+The price table covers Fable 5.2 / 5.1 / 5, Mythos 5.2 / 5.1 / 5, Opus 5.5 /
+5 / 4.8 / 4.7 / 4.6 / 4.5, Sonnet 5.5 / 5 / 4.6 / 4.5 and Haiku 5.5 / 4.5 at
+list input rates. (Sonnet 5's $2 rate was announced as introductory; Anthropic
+made it the standard price in August 2026 and cancelled the September rise to
+$3. Sonnet 5.5 launched at the same $2.) Haiku 5.5 has two rate cards chosen
+by prompt length — $0.10 per million up to 100K tokens, $0.50 above — and the
+prefix size picks between them. An unrecognised model
 shows no figure rather than a guess. To price a model that is missing, or if
 your rates are not list rates — including rates an organisation has set through
 the `modelPricing` managed setting, which this script cannot see — give the
@@ -362,11 +366,12 @@ CLAUDE_CACHE_STATUS_PRICING=12.50
 
 Two billing modifiers are applied on top of the base price:
 
-- **Fast mode.** `/fast` doubles the input rate — $8/Mtok on Opus 5.5, $10 on
-  Opus 5 and Opus 4.8 — and the cache multipliers stack on it, so a fast-mode
-  session priced at the standard rate would show half the real figure. The
-  status line input carries a `fast_mode` flag, and the table doubles those
-  three models when it is set. A hand-supplied number is taken as given. One
+- **Fast mode.** `/fast` doubles the input rate — $16/Mtok on Fable 5.2 and
+  Mythos 5.2, $8 on Opus 5.5, $10 on Opus 5 — and the cache multipliers stack
+  on it, so a fast-mode session priced at the standard rate would show half
+  the real figure. The status line input carries a `fast_mode` flag, and the
+  table doubles those models when it is set. (Opus 4.8 lost fast mode on
+  2026-11-30.) A hand-supplied number is taken as given. One
   imprecision: during a fast-mode rate-limit cooldown Claude Code runs at
   standard speed while the flag stays on, so the figure is briefly high — the
   safe direction.
@@ -539,7 +544,7 @@ SH=dash sh tests/claude-cache-status.test.sh  # script under a named shell
 `SH` selects the shell the *script* is executed with, which is what the
 portability claim is about. It is independent of the shell running the harness.
 
-128 checks: the `prompt_cache` path on both tiers with no transcript present,
+137 checks: the `prompt_cache` path on both tiers with no transcript present,
 expiry, clamping, precedence over a disagreeing transcript, no state file
 written, five malformed shapes (unknown `ttl`, null or string `expires_at`,
 a non-object, absence) each falling back to the transcript, and the two
@@ -554,9 +559,10 @@ colour bands, tier memory across a write-free window, subagent exclusion,
 honoured, path traversal via `session_id`, control-character stripping, nine
 malformed or hostile inputs verified to omit the segment without hanging, and
 every pricing path — each model in the table hand-checked against the
-arithmetic, the 0.025x read rate on Fable 5.1 and Mythos 5.1 and the 0.05x on
-Opus 5.5 alone, Opus 5.5 kept out of the Opus 5 entry its id also matches,
-fast mode on the three models that have it and on those that do not, US-only
+arithmetic, the 0.025x read rate on Fable and Mythos 5.2 / 5.1 and the 0.05x
+on Opus 5.5 and Sonnet 5.5, Fable 5.2 and Opus 5.5 kept out of the family
+entries their ids also match, Haiku 5.5's two rate cards either side of 100K,
+fast mode on the models that have it and on those that do not, US-only
 inference stacked with each price source, remembered across a write-free window and still applied
 when the tier came from stdin, `recache_tokens_if_cold` preferred over the
 context total and its `null` withholding the figure, unknown models and garbage
