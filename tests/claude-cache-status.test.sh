@@ -264,11 +264,12 @@ fixture "$W/pcold.jsonl" 7200 5000 0
 check "cold prices the next turn"         "cache cold \$6.65" "$(priced "$W/pcold.jsonl" pf claude-opus-5   700000)"
 
 echo
-echo "-- fast mode doubles Opus 5 / 4.8 input price ---------------------------"
+echo "-- fast mode doubles Opus 5 input price ---------------------------------"
 # Fast mode is $10/Mtok input on Opus 5 and Opus 4.8, and the cache multipliers
 # stack on top: 1h loss = 10 x 1.9 = $19.00/Mtok, 5m loss = 10 x 1.15 = $11.50.
 check "1h Opus 5   fast 700K -> 0.7 x \$19.00" "cache 59m \$13.30" "$(priced "$W/p1h.jsonl" f1 claude-opus-5   700000 api true)"
-check "1h Opus 4.8 fast 700K -> 0.7 x \$19.00" "cache 59m \$13.30" "$(priced "$W/p1h.jsonl" f2 claude-opus-4-8 700000 api true)"
+# Opus 4.8 lost fast mode on 2026-11-30; the flag no longer doubles it.
+check "fast flag on Opus 4.8 -> standard"    "cache 59m \$6.65"  "$(priced "$W/p1h.jsonl" f2 claude-opus-4-8 700000 api true)"
 fixture "$W/f5m.jsonl" 30 0 5000   # fresh: an M:SS value is racing the clock
 check_t "5m Opus 5 fast 700K -> 0.7 x \$11.50" "cache 4:30 \$8.05" "cache 4:29 \$8.05" "$(priced "$W/f5m.jsonl" f3 claude-opus-5 700000 api true)"
 # Only those two models have fast mode. A stale flag must not double anything
@@ -428,9 +429,9 @@ fixture "$W/o5m.jsonl" 30 0 5000
 check_t "5m Opus 5.5 700K -> 0.7 x \$4.80"   "cache 4:30 \$3.36" "cache 4:29 \$3.36" "$(priced "$W/o5m.jsonl" o2 claude-opus-5-5 700000)"
 check "1h Opus 5.5 fast  -> 0.7 x \$15.60"   "cache 59m \$10.92" "$(priced "$W/p1h.jsonl" o3 claude-opus-5-5   700000 api true)"
 check "explicit 4 + Opus 5.5 -> 0.05x read"  "cache 59m \$5.46"  "$(priced "$W/p1h.jsonl" o4 claude-opus-5-5   700000 4)"
-# Sonnet 5.5 shares Sonnet 5's $2 and the standard 0.1x read.
-check "1h Sonnet 5.5 700K -> 0.7 x \$3.80"   "cache 59m \$2.66"  "$(priced "$W/p1h.jsonl" o5 claude-sonnet-5-5 700000)"
-check "fast flag on Sonnet 5.5 -> standard"  "cache 59m \$2.66"  "$(priced "$W/p1h.jsonl" o6 claude-sonnet-5-5 700000 api true)"
+# Sonnet 5.5 shares Sonnet 5's $2 but reads at 0.05x ($0.10): 1.95x, $3.90.
+check "1h Sonnet 5.5 700K -> 0.7 x \$3.90"   "cache 59m \$2.73"  "$(priced "$W/p1h.jsonl" o5 claude-sonnet-5-5 700000)"
+check "fast flag on Sonnet 5.5 -> standard"  "cache 59m \$2.73"  "$(priced "$W/p1h.jsonl" o6 claude-sonnet-5-5 700000 api true)"
 
 echo
 echo "-- Fable 5.1 / Mythos 5.1 bill cache reads at 0.025x -------------------"
@@ -447,6 +448,25 @@ check "1h Fable 5    700K -> still \$19.00"  "cache 59m \$13.30" "$(priced "$W/p
 check "explicit 10 + Fable 5.1 -> 0.7 x \$19.75" "cache 59m \$13.82" "$(priced "$W/p1h.jsonl" q5 claude-fable-5-1 700000 10)"
 fixture "$W/qus.jsonl" 30 5000 0 us
 check "us + Fable 5.1 -> 0.7 x \$21.72"      "cache 59m \$15.20" "$(priced "$W/qus.jsonl" q6 claude-fable-5-1 700000)"
+
+echo
+echo "-- Fable 5.2 / Mythos 5.2 and Haiku 5.5 -------------------------------"
+# Fable 5.2 is $8 with the 0.025x read ($0.20): 1.975x = $15.80/Mtok on 1h,
+# 1.225x = $9.80 on 5m. Fast mode is $16. Its id also matches *fable-5*, so a
+# glob that reached that entry first would price it at $10.
+check "1h Fable 5.2  700K -> 0.7 x \$15.80"  "cache 59m \$11.06" "$(priced "$W/p1h.jsonl" r1 claude-fable-5-2  700000)"
+check "1h Mythos 5.2 700K -> 0.7 x \$15.80"  "cache 59m \$11.06" "$(priced "$W/p1h.jsonl" r2 claude-mythos-5-2 700000)"
+fixture "$W/r5m.jsonl" 30 0 5000
+check_t "5m Fable 5.2 700K -> 0.7 x \$9.80"  "cache 4:30 \$6.86" "cache 4:29 \$6.86" "$(priced "$W/r5m.jsonl" r3 claude-fable-5-2 700000)"
+check "1h Fable 5.2 fast -> 0.7 x \$31.60"   "cache 59m \$22.12" "$(priced "$W/p1h.jsonl" r4 claude-fable-5-2  700000 api true)"
+check "explicit 8 + Fable 5.2 -> 0.025x read" "cache 59m \$11.06" "$(priced "$W/p1h.jsonl" r5 claude-fable-5-2 700000 8)"
+# Haiku 5.5 has two rate cards by prompt length: $0.10/Mtok up to 100K, $0.50
+# above. 1h loss is 1.9x: $0.19 or $0.95 per Mtok. At 100K the small card
+# gives under a dime, so no figure; at 200K the large card gives $0.19.
+check "1h Haiku 5.5  700K -> 0.7 x \$0.95"   "cache 59m \$0.66"  "$(priced "$W/p1h.jsonl" r6 claude-haiku-5-5  700000)"
+check "1h Haiku 5.5  200K -> 0.2 x \$0.95"   "cache 59m \$0.19"  "$(priced "$W/p1h.jsonl" r7 claude-haiku-5-5  200000)"
+check "1h Haiku 5.5  100K -> small card"     "cache 59m"         "$(priced "$W/p1h.jsonl" r8 claude-haiku-5-5  100000)"
+check "fast flag on Haiku 5.5 -> standard"   "cache 59m \$0.66"  "$(priced "$W/p1h.jsonl" r9 claude-haiku-5-5  700000 api true)"
 
 echo
 echo "========================================================================"

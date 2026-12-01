@@ -156,41 +156,50 @@ _is_token() {
 # model that is missing, or when your rates are not list rates.
 #
 # $2 is the session's fast_mode flag from the status line input. Fast mode is a
-# different price for the same model — double the standard input rate: $8/Mtok
-# on Opus 5.5, $10 on Opus 5 and Opus 4.8 — and the cache multipliers stack on
-# top of it, so a fast-mode session that is priced at the standard rate shows
-# half the real figure. Only those three models have fast mode; the flag is
-# ignored elsewhere.
+# different price for the same model — double the standard input rate: $16/Mtok
+# on Fable 5.2 and Mythos 5.2, $8 on Opus 5.5, $10 on Opus 5 — and the cache
+# multipliers stack on top of it, so a fast-mode session that is priced at the
+# standard rate shows half the real figure. Only those models have fast mode;
+# the flag is ignored elsewhere. Opus 4.8 lost it on 2026-11-30, when a fast
+# request to it started returning an error.
 #
-# Opus 5.5 must be matched before the *opus-5* glob, which it would otherwise
-# fall into: it is $4/Mtok, not Opus 5's $5. Sonnet 5.5 shares Sonnet 5's $2,
-# which was announced as introductory; Anthropic made it the standard price in
-# August 2026 and cancelled the September rise to $3.
+# $3 is the prompt size in tokens. Haiku 5.5 has two rate cards chosen by
+# prompt length: $0.10/Mtok up to 100K tokens, $0.50 above. The prefix at risk
+# IS the prompt, so its size picks the card. No other model uses it.
+#
+# Point releases must be matched before the family glob they also fall into:
+# Fable / Mythos 5.2 are $8, not 5.1's $10, and Opus 5.5 is $4, not Opus 5's
+# $5. Sonnet 5.5 shares Sonnet 5's $2, which was announced as introductory;
+# Anthropic made it the standard price in August 2026 and cancelled the
+# September rise to $3.
 _price_cents_per_mtok() {
   case "$1" in
+    *fable-5-2* | *mythos-5-2*) if [ "${2:-}" = true ]; then echo 1600; else echo 800; fi ;;
     *fable-5* | *mythos-5*) echo 1000 ;;
     *opus-5-5*) if [ "${2:-}" = true ]; then echo 800; else echo 400; fi ;;
-    *opus-5* | *opus-4-8*) if [ "${2:-}" = true ]; then echo 1000; else echo 500; fi ;;
-    *opus-4-7* | *opus-4-6* | *opus-4-5*) echo 500 ;;
+    *opus-5*) if [ "${2:-}" = true ]; then echo 1000; else echo 500; fi ;;
+    *opus-4-8* | *opus-4-7* | *opus-4-6* | *opus-4-5*) echo 500 ;;
     *sonnet-5-5* | *sonnet-5*) echo 200 ;;
     *sonnet-4-6* | *sonnet-4-5*) echo 300 ;;
+    *haiku-5-5*) if _is_int "${3:-}" && [ "$3" -gt 100000 ]; then echo 50; else echo 10; fi ;;
     *haiku-4-5*) echo 100 ;;
     *) echo "" ;;
   esac
 }
 
-# Cache-READ price as a per-mille fraction of the base input price. Every model
-# bills reads at 0.1x (100) except two: Claude Fable 5.1 and Mythos 5.1 read at
-# 0.025x (25), $0.25/Mtok against a $10 base, and Opus 5.5 at 0.05x (50),
-# $0.20/Mtok against $4. Counter-intuitively that makes expiry slightly MORE
-# expensive there, not less — the loss is the gap between the write you now
-# pay and the read you would have paid, and the read just got cheaper. Keyed
-# on the model id, so it applies to a hand-supplied base price too: the read
-# discount is a property of the model, not the rate.
+# Cache-READ price as a per-mille fraction of the base input price. Most models
+# bill reads at 0.1x (100). The exceptions: Claude Fable 5.2 / 5.1 and Mythos
+# 5.2 / 5.1 read at 0.025x (25) — $0.20/Mtok against $8, $0.25 against $10 —
+# and Opus 5.5 and Sonnet 5.5 at 0.05x (50), $0.20/Mtok against $4 and $0.10
+# against $2. Counter-intuitively that makes expiry slightly MORE expensive
+# there, not less — the loss is the gap between the write you now pay and the
+# read you would have paid, and the read just got cheaper. Keyed on the model
+# id, so it applies to a hand-supplied base price too: the read discount is a
+# property of the model, not the rate.
 _read_permille() {
   case "$1" in
-    *fable-5-1* | *mythos-5-1*) echo 25 ;;
-    *opus-5-5*) echo 50 ;;
+    *fable-5-2* | *mythos-5-2* | *fable-5-1* | *mythos-5-1*) echo 25 ;;
+    *opus-5-5* | *sonnet-5-5*) echo 50 ;;
     *) echo 100 ;;
   esac
 }
@@ -507,8 +516,8 @@ if _is_int "$ccs_tier" && _is_int "$ccs_anchor" && [ "$ccs_tier" -gt 0 ] && _is_
 
   # ---- cost at risk (opt-in) --------------------------------------------
   # What expiry costs: you write the prefix again instead of reading it.
-  # Cache pricing is a multiple of the normal input price — reads 0.1x (0.025x
-  # on Fable 5.1 / Mythos 5.1), 5-minute writes 1.25x, 1-hour writes 2x — so
+  # Cache pricing is a multiple of the normal input price — reads 0.1x (less
+  # on a few models, see _read_permille), 5-minute writes 1.25x, 1-hour writes 2x — so
   # the loss is the gap:
   #   5m tier: 1.25 - 0.1 = 1.15x     1h tier: 2.0 - 0.1 = 1.9x
   # At Opus's $5/Mtok that is $5.75/Mtok on the short tier and $9.50 on the
@@ -527,8 +536,8 @@ if _is_int "$ccs_tier" && _is_int "$ccs_anchor" && [ "$ccs_tier" -gt 0 ] && _is_
   # compaction the first is null and the second may still describe the old
   # conversation, so no count is used at all; see ccs_pc_rebuild above.
   #
-  # Two modifiers stack on the base price. Fast mode (Opus 5 / 4.8, from the
-  # fast_mode flag on stdin) doubles the input rate; it is applied only to
+  # Two modifiers stack on the base price. Fast mode (Fable / Mythos 5.2,
+  # Opus 5.5, Opus 5, from the fast_mode flag on stdin) doubles the input rate; it is applied only to
   # the built-in table, because a hand-supplied price is taken as given.
   # US-only inference (from the transcript, remembered with the tier) is a
   # flat 1.1x on everything, so it applies to either.
@@ -541,7 +550,7 @@ if _is_int "$ccs_tier" && _is_int "$ccs_anchor" && [ "$ccs_tier" -gt 0 ] && _is_
   if [ -n "${CLAUDE_CACHE_STATUS_PRICING:-}" ] && _is_int "$ccs_tokens" &&
      [ "$ccs_tokens" -gt 0 ]; then
     case "$CLAUDE_CACHE_STATUS_PRICING" in
-      api) ccs_price=$(_price_cents_per_mtok "$ccs_model" "$ccs_fast") ;;
+      api) ccs_price=$(_price_cents_per_mtok "$ccs_model" "$ccs_fast" "$ccs_tokens") ;;
       *.*) # dollars per million, one or two decimal places
         ccs_p_whole=${CLAUDE_CACHE_STATUS_PRICING%%.*}
         ccs_p_frac=${CLAUDE_CACHE_STATUS_PRICING#*.}00
@@ -552,9 +561,9 @@ if _is_int "$ccs_tier" && _is_int "$ccs_anchor" && [ "$ccs_tier" -gt 0 ] && _is_
     esac
 
     if _is_int "${ccs_price:-}" && [ "$ccs_price" -gt 0 ]; then
-      # Per-mille multipliers: write 2000 (1h) or 1250 (5m), read 100 or 25.
-      # Loss = write - read: 1900 / 1150 on most models, 1975 / 1225 on
-      # Fable 5.1 and Mythos 5.1.
+      # Per-mille multipliers: write 2000 (1h) or 1250 (5m), read 100, 50 or
+      # 25. Loss = write - read: 1900 / 1150 on most models, 1950 / 1200 on
+      # Opus 5.5 and Sonnet 5.5, 1975 / 1225 on Fable and Mythos 5.2 / 5.1.
       if [ "$ccs_tier" -ge 3600 ]; then ccs_write=2000; else ccs_write=1250; fi
       ccs_mult=$(( ccs_write - $(_read_permille "$ccs_model") ))
       # Divide the token count first so the product cannot overflow a 32-bit
