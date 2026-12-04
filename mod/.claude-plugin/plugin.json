@@ -1,0 +1,31 @@
+{
+  "name": "cache-status",
+  "version": "1.6.0",
+  "description": "Prompt-cache countdown under the prompt: time left, tier, cost at risk, and why the last miss happened",
+  "author": {
+    "name": "James Squires"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/jamessqr/claude-cache-status",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "pricing": {
+      "type": "string",
+      "title": "Cost at risk",
+      "description": "off, api (list prices), or your own dollars per million input tokens, e.g. 5 or 12.50",
+      "default": "off"
+    },
+    "showMiss": {
+      "type": "boolean",
+      "title": "Show miss cause",
+      "description": "Show the likely cause of a cache miss for ten minutes after it",
+      "default": true
+    },
+    "warnSeconds": {
+      "type": "number",
+      "title": "Expiry warning (seconds)",
+      "description": "Toast this many seconds before the cache expires; 0 turns it off",
+      "default": 0
+    }
+  }
+}

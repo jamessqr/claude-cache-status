@@ -1,0 +1,12 @@
+{
+  "name": "claude-cache-status",
+  "owner": { "name": "James Squires" },
+  "description": "The prompt-cache countdown for Claude Code, as a mod",
+  "plugins": [
+    {
+      "name": "cache-status",
+      "source": "./mod",
+      "description": "Prompt-cache countdown under the prompt: time left, tier, cost at risk, and why the last miss happened"
+    }
+  ]
+}
