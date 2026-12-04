@@ -82,10 +82,45 @@ tier it wrote to. See [How it works](#how-it-works).
 
 ## Install
 
+### As a Claude Code mod (recommended)
+
+Claude Code 2.1.333 and later can run mods, and the countdown now ships as one.
+The mod reads the cache tier, expiry and miss causes straight from Claude Code,
+so it needs no `jq`, no transcript parsing and no `refreshInterval`: it wakes
+when the text would next change. At the prompt of a terminal session:
+
+```text
+/plugin install cache-status --marketplace jamessqr/claude-cache-status
+```
+
+Answer `y` to add the marketplace, then pick a scope. From a shell:
+
+```sh
+claude plugin install cache-status --marketplace jamessqr/claude-cache-status
+```
+
+The entry appears under the prompt as `cache 47m`, `cache 4:30`, `cache cold
+412k` or, for a terminal session of 200K tokens or more on the 1-hour tier,
+`cache 44m to compact`, the time until idle compaction rewrites the
+conversation. `/cache-status` prints the figures behind it. Options, set in
+`/plugin`:
+
+| Option | Default | |
+| --- | --- | --- |
+| `pricing` | `off` | `api` for list prices, or your own dollars per million input tokens (`5`, `12.50`) |
+| `showMiss` | on | the likely cause of a miss, for ten minutes after it |
+| `warnSeconds` | `0` | a toast this many seconds before expiry; `0` is off |
+
+The mod's source is in [`mod/`](mod). The shell script below keeps working for
+older Claude Code builds and other status lines, but from v1.6.0 it only gets
+price fixes; new features go into the mod.
+
+### As a status line script
+
 Requires `jq` 1.5 or newer (`brew install jq` / `apt install jq`).
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jamessqr/claude-cache-status/v1.5.0/claude-cache-status.sh \
+curl -fsSL https://raw.githubusercontent.com/jamessqr/claude-cache-status/v1.6.0/claude-cache-status.sh \
   -o ~/.claude/claude-cache-status.sh
 chmod +x ~/.claude/claude-cache-status.sh
 ```
@@ -127,7 +162,7 @@ git clone https://github.com/jamessqr/claude-cache-status
 Already have a status line? See [Adding this to an existing status
 line](#adding-this-to-an-existing-status-line).
 
-### Or have Claude Code install it
+#### Or have Claude Code install it
 
 The same result, delegated. In any Claude Code session, prompt:
 
@@ -535,6 +570,11 @@ Properties worth stating explicitly:
   it guards.
 
 ## Development
+
+```sh
+claude plugin test mod      # the mod: pricing vectors shared with the script, rendering, timers
+claude plugin validate .    # the marketplace file, manifest and hooks module
+```
 
 ```sh
 sh tests/claude-cache-status.test.sh          # script under /bin/sh

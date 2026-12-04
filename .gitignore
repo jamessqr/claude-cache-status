@@ -9,3 +9,6 @@
 # Editor scratch
 *~
 *.swp
+
+# Written by Claude Code when it loads the mod
+mod/.claude-plugin/types/
